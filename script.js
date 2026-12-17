@@ -58,35 +58,47 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
 
+    const style = document.createElement('style');
+    style.textContent = `
+        .reveal-item { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease, transform 0.6s ease; }
+        .reveal-item.animate-in { opacity: 1; transform: translateY(0); }
+    `;
+    document.head.appendChild(style);
+
     document.querySelectorAll('.section-title, .rank-card, .uniform-panel, .join-contact-card, .album-card').forEach(el => {
-        el.style.cssText = 'opacity:0; transform:translateY(30px); transition:opacity 0.6s ease, transform 0.6s ease';
+        el.classList.add('reveal-item');
         observer.observe(el);
     });
-
-    const style = document.createElement('style');
-    style.textContent = '.animate-in{opacity:1!important; transform:translateY(0)!important}';
-    document.head.appendChild(style);
  
     const sections = document.querySelectorAll('section[id]');
-    window.addEventListener('scroll', () => {
-        const scrollY = window.pageYOffset;
-        sections.forEach(section => {
-            const sectionId = section.getAttribute('id');
-            const navLink = document.querySelector(`.nav-links a[href="#${sectionId}"]`);
-            if (!navLink) return;
-            const sectionTop = section.offsetTop - 100;
-            const isActive = scrollY > sectionTop && scrollY <= sectionTop + section.offsetHeight;
-            navLink.classList.toggle('active', isActive);
-        });
-    });
- 
     const hero = document.querySelector('.hero');
+    let isScrolling = false;
+
     window.addEventListener('scroll', () => {
-        const scrolled = window.pageYOffset;
-        if (hero && scrolled < window.innerHeight) {
-            hero.style.backgroundPositionY = scrolled * 0.5 + 'px';
+        if (!isScrolling) {
+            window.requestAnimationFrame(() => {
+                const scrollY = window.pageYOffset;
+                
+                sections.forEach(section => {
+                    const sectionId = section.getAttribute('id');
+                    const navLink = document.querySelector(`.nav-links a[href="#${sectionId}"]`);
+                    if (!navLink) return;
+                    const sectionTop = section.offsetTop - 120;
+                    const isActive = scrollY >= sectionTop && scrollY < sectionTop + section.offsetHeight;
+                    navLink.classList.toggle('active', isActive);
+                });
+
+                if (hero && window.innerWidth > 820 && scrollY < window.innerHeight) {
+                    hero.style.backgroundPositionY = `calc(38% + ${scrollY * 0.35}px)`;
+                } else if (hero) {
+                    hero.style.backgroundPositionY = '';
+                }
+
+                isScrolling = false;
+            });
+            isScrolling = true;
         }
-    }); 
+    }, { passive: true });
 
     function animateCounters() {
         const counters = document.querySelectorAll('.stat-number');
@@ -408,12 +420,51 @@ document.addEventListener('DOMContentLoaded', () => {
         initAlbumsFilters();
         
         document.addEventListener('keydown', (e) => {
+            const isLightboxOpen = lightbox && lightbox.classList.contains('active');
+
             if (e.key === 'Escape') {
-                closeAlbumModal();
-                closeVkLightbox();
+                if (isLightboxOpen) {
+                    closeVkLightbox();
+                } else {
+                    closeAlbumModal();
+                }
+            } else if (isLightboxOpen && e.key === 'ArrowLeft') {
+                showPrevPhoto();
+            } else if (isLightboxOpen && e.key === 'ArrowRight') {
+                showNextPhoto();
             }
         });
+
+        // Свайпы пальцем для мобильных устройств
+        if (lightbox) {
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            lightbox.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    touchStartX = e.touches[0].clientX;
+                    touchStartY = e.touches[0].clientY;
+                }
+            }, { passive: true });
+
+            lightbox.addEventListener('touchend', (e) => {
+                if (!lightbox.classList.contains('active') || e.changedTouches.length !== 1) return;
+
+                const diffX = e.changedTouches[0].clientX - touchStartX;
+                const diffY = e.changedTouches[0].clientY - touchStartY;
+
+                // Срабатывает, если свайп больше 45px и движение преимущественно горизонтальное
+                if (Math.abs(diffX) > 45 && Math.abs(diffX) > Math.abs(diffY)) {
+                    if (diffX < 0) {
+                        showNextPhoto(); // Свайп влево -> следующее фото
+                    } else {
+                        showPrevPhoto(); // Свайп вправо -> предыдущее фото
+                    }
+                }
+            }, { passive: true });
+        }
     }
+
 
     function initAlbumsFilters() {
         const filters = document.querySelectorAll('.gallery-filter');
